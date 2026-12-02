@@ -178,7 +178,7 @@ const selectedWhg = ref('')
 const pendingCount = ref(0)
 
 const canCreate = computed(() => hasPermission('create_mm'))
-const statusOptions = [-2, -1, 0, 1, 2, 5, 6, 3, 4, 7]
+const statusOptions = [-2, -1, 0, 1, 2, 5, 6, 3, 4]
 
 // Eindeutige Gebäude aus den geladenen Meldungen (sortiert nach Name)
 const availableBuildings = computed(() => {
