@@ -9,6 +9,10 @@ import { useGlobalAvatar } from '../composables/useGlobalAvatar.js'
 import { registerForPushNotifications, unregisterPushNotifications } from '../composables/usePushNotifications.js'
 import { getDeviceTrustToken, setDeviceTrustToken } from '../stores/DeviceTrust.js'
 
+// Obergrenze für den Netzwerkteil der Abmeldung (Push-Token + Server-Logout).
+// Danach wird der lokale Zustand trotzdem zurückgesetzt.
+const LOGOUT_NETWORK_TIMEOUT_MS = 3000
+
 /**
  * Vue Composable für User-Management
  * Verwendet die ApiUser-Klasse und stellt reaktive Zustände bereit
@@ -238,15 +242,21 @@ export function useUser(baseUrl = null) {
     clearError()
 
     try {
-      // Push-Token abmelden, bevor die Session beendet wird (braucht noch Auth-Header)
-      await unregisterPushNotifications(apiClient)
-      // API-Call (optional, auch wenn er fehlschlägt)
-      await apiClient.logout(options)
+      // Push-Token abmelden und Server-Logout, bevor die Session beendet wird
+      // (braucht noch Auth-Header). Zeitlich begrenzt: Ohne Verbindung hing die
+      // Abmeldung sonst bis zu ~25 s (Timeout × Retries) und die App reagierte nicht.
+      await Promise.race([
+        (async () => {
+          await unregisterPushNotifications(apiClient)
+          await apiClient.logout(options)
+        })(),
+        new Promise((resolve) => setTimeout(resolve, LOGOUT_NETWORK_TIMEOUT_MS)),
+      ])
     } catch (err) {
       console.warn('Logout API-Call fehlgeschlagen:', err)
     } finally {
       // Lokalen Zustand immer zurücksetzen
-      clearToken()
+      await clearToken()
       clearUser()
       user.value = null
       users.value = []
