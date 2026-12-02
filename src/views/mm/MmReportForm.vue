@@ -57,7 +57,7 @@
               required
             >
               <option value="">{{ $t('common.filter') }} - {{ $t('buildings.title') }}</option>
-              <option v-for="b in buildings" :key="b.id" :value="String(b.id)">{{ b.name }}</option>
+              <option v-for="b in mmStreets" :key="b.id" :value="b.id">{{ b.label }}</option>
             </CFormSelect>
             <div v-if="validationErrors.buildingId" class="invalid-feedback">
               {{ validationErrors.buildingId }}
@@ -206,7 +206,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import {
@@ -231,7 +231,7 @@ import { useApiBuilding } from '@/api/ApiBuilding.js'
 import { useMmPhotoCapture } from '@/composables/useMmPhotoCapture.js'
 import { currentUser } from '@/stores/GlobalUser.js'
 import { dataUrlToFile } from '@/utils/dataUrlToFile.js'
-import { loadMmDirectory, getCachedUnits, getCachedTenant } from '@/services/MmDirectoryCache.js'
+import { loadMmDirectory, syncMmDirectory, getCachedUnits, getCachedTenant, mmDirectorySyncedAt } from '@/services/MmDirectoryCache.js'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -257,6 +257,19 @@ const form = ref({
   email: currentUser.value?.email || '',
   tel: '',
 })
+
+// Gebäude für die Auswahl: Hausnummern wie im DKC (mm_whg.haus, mm_messages.street).
+// Die Namen kommen aus den Projekt-Gebäuden, deren Name auf die Hausnummer endet.
+const mmStreets = ref([])
+const refreshStreets = async () => {
+  const dir = await loadMmDirectory()
+  const houses = Object.keys(dir?.streets ?? {}).map(Number).filter((n) => n > 0).sort((a, b) => a - b)
+  mmStreets.value = houses.map((haus) => {
+    const match = buildings.value.find((b) => new RegExp(`(^|\\D)${haus}\\s*$`).test(String(b.name || '')))
+    return { id: String(haus), label: match ? match.name : `Haus ${haus}` }
+  })
+}
+watch(mmDirectorySyncedAt, () => { refreshStreets() })
 
 // Wohneinheiten (mm_whg) des gewählten Objekts, nach Etage gruppiert.
 const whgUnits = ref([])
@@ -402,13 +415,16 @@ const goBack = () => {
 }
 
 onMounted(async () => {
-  // Stammdaten-Cache (Wohneinheiten, Mieter) aus IndexedDB, damit die Auswahl ohne Verbindung funktioniert
-  loadMmDirectory()
   try {
     await listBuildings()
   } catch (err) {
     console.warn('Fehler beim Laden der Gebäude:', err)
   }
+  // Stammdaten-Cache (Gebäude, Wohneinheiten, Mieter) aus IndexedDB; ohne Cache einmal online laden
+  if (!(await loadMmDirectory()) && isOnline.value) {
+    await syncMmDirectory({ force: true })
+  }
+  await refreshStreets()
 })
 </script>
 
