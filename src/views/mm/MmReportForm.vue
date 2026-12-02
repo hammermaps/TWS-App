@@ -74,9 +74,12 @@
               :class="{ 'is-invalid': validationErrors.whg }"
               :disabled="!form.buildingId || loadingApartments"
               required
+              @change="onApartmentChange"
             >
               <option value="">{{ $t('mm.apartment_select') }}</option>
-              <option v-for="a in apartments" :key="a.id" :value="a.number">{{ a.number }}</option>
+              <optgroup v-for="g in groupedUnits" :key="g.label" :label="g.label">
+                <option v-for="u in g.items" :key="u.value" :value="u.value">{{ u.label }}</option>
+              </optgroup>
             </CFormSelect>
             <div v-if="validationErrors.whg" class="invalid-feedback">
               {{ validationErrors.whg }}
@@ -225,7 +228,6 @@ import { apiMm } from '@/api/ApiMm.js'
 import { useOfflineMmReportStorage } from '@/stores/OfflineMmReportStorage.js'
 import { useOnlineStatusStore } from '@/stores/OnlineStatus.js'
 import { useApiBuilding } from '@/api/ApiBuilding.js'
-import { useApiApartment } from '@/api/ApiApartment.js'
 import { useMmPhotoCapture } from '@/composables/useMmPhotoCapture.js'
 import { currentUser } from '@/stores/GlobalUser.js'
 import { dataUrlToFile } from '@/utils/dataUrlToFile.js'
@@ -235,7 +237,6 @@ const { t } = useI18n()
 const onlineStatus = useOnlineStatusStore()
 const offlineMmReportStorage = useOfflineMmReportStorage()
 const { buildings, list: listBuildings } = useApiBuilding()
-const { apartments, list: listApartments } = useApiApartment()
 const { photos, capturing, error: photoError, takePhoto, pickFromGallery, removePhoto, clearPhotos } = useMmPhotoCapture()
 
 const isOnline = computed(() => onlineStatus.isFullyOnline)
@@ -256,19 +257,52 @@ const form = ref({
   tel: '',
 })
 
+// Wohneinheiten (mm_whg) des gewählten Objekts, nach Etage gruppiert.
+const whgUnits = ref([])
+const groupedUnits = computed(() => {
+  const groups = []
+  for (const u of whgUnits.value) {
+    let g = groups.find((x) => x.label === u.group)
+    if (!g) {
+      g = { label: u.group || '', items: [] }
+      groups.push(g)
+    }
+    g.items.push(u)
+  }
+  return groups
+})
+
 const onBuildingChange = async () => {
   form.value.whg = ''
-  if (!form.value.buildingId) {
-    apartments.value = []
-    return
-  }
+  whgUnits.value = []
+  if (!form.value.buildingId) return
   loadingApartments.value = true
   try {
-    await listApartments({ building_id: form.value.buildingId })
+    const res = await apiMm.listWhg(form.value.buildingId)
+    if (res.success) {
+      whgUnits.value = res.units
+    } else {
+      error.value = res.error || t('common.error')
+    }
   } catch (err) {
     console.warn('Fehler beim Laden der Wohnungen:', err)
   } finally {
     loadingApartments.value = false
+  }
+}
+
+// Melder, E-Mail und Telefon kommen aus den Mieter-Stammdaten der Wohnung.
+const onApartmentChange = async () => {
+  if (!form.value.whg) return
+  try {
+    const res = await apiMm.getTenant(form.value.whg)
+    if (!res.success || !res.tenant) return
+    const tenant = res.tenant
+    form.value.melder = tenant.name || `${currentUser.value?.name || ''}`.trim()
+    form.value.email = tenant.email || ''
+    form.value.tel = (tenant.tel || []).join(', ')
+  } catch (err) {
+    console.warn('Mieterdaten konnten nicht geladen werden:', err)
   }
 }
 

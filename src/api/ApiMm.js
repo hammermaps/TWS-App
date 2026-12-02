@@ -318,6 +318,37 @@ class ApiMm {
       error:     res.error,
     }
   }
+
+  /**
+   * GET /mm/whg?street=N
+   * Wohneinheiten eines Objekts (mm_whg) – dieselbe Quelle wie im Web-Formular.
+   * Die `value`-Werte sind genau die, die POST /mm/create als `whg` erwartet.
+   * @param {number|string} street  Gebäude-ID (haus)
+   * @returns {Promise<{success: boolean, units: Array<{value: string, label: string, group: string, sonder: boolean, empty: boolean}>, error: string|null}>}
+   */
+  async listWhg(street) {
+    const res = await this.send(`/mm/whg?street=${encodeURIComponent(String(street))}`)
+    return {
+      success: res.success,
+      units:   Array.isArray(res.raw?.units) ? res.raw.units : [],
+      error:   res.error,
+    }
+  }
+
+  /**
+   * GET /mm/tenant?whg=VALUE
+   * Mieter-Stammdaten einer Wohneinheit (Melder, E-Mail, Telefon).
+   * @param {string} whg  Wohnungs-Kennung (mm_whg.value)
+   * @returns {Promise<{success: boolean, tenant: {name: string, email: string, tel: string[], trade: number, sonder: boolean}|null, error: string|null}>}
+   */
+  async getTenant(whg) {
+    const res = await this.send(`/mm/tenant?whg=${encodeURIComponent(whg)}`)
+    return {
+      success: res.success,
+      tenant:  res.raw?.tenant ?? null,
+      error:   res.error,
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
