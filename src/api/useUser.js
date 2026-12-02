@@ -8,6 +8,7 @@ import { getApiBaseUrl } from '../config/apiConfig.js'
 import { useGlobalAvatar } from '../composables/useGlobalAvatar.js'
 import { registerForPushNotifications, unregisterPushNotifications } from '../composables/usePushNotifications.js'
 import { getDeviceTrustToken, setDeviceTrustToken } from '../stores/DeviceTrust.js'
+import { startMmDirectoryPolling, clearMmDirectory } from '../services/MmDirectoryCache.js'
 
 // Obergrenze für den Netzwerkteil der Abmeldung (Push-Token + Server-Logout).
 // Danach wird der lokale Zustand trotzdem zurückgesetzt.
@@ -106,6 +107,9 @@ export function useUser(baseUrl = null) {
     user.value = loggedInUser
     setUser(loggedInUser)
     loginInfo.value = { token, user: loggedInUser }
+
+    // Mängelmeldungs-Stammdaten (Mieter, Wohneinheiten) cachen und regelmäßig aktualisieren
+    startMmDirectoryPolling()
 
     // ✅ Synchron userId als globale Variable setzen (schnellster Fallback)
     if (loggedInUser.id) {
@@ -255,7 +259,8 @@ export function useUser(baseUrl = null) {
     } catch (err) {
       console.warn('Logout API-Call fehlgeschlagen:', err)
     } finally {
-      // Lokalen Zustand immer zurücksetzen
+      // Lokalen Zustand immer zurücksetzen (Mieterdaten sind personenbezogen und werden gelöscht)
+      await clearMmDirectory()
       await clearToken()
       clearUser()
       user.value = null

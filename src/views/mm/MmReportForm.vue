@@ -231,6 +231,7 @@ import { useApiBuilding } from '@/api/ApiBuilding.js'
 import { useMmPhotoCapture } from '@/composables/useMmPhotoCapture.js'
 import { currentUser } from '@/stores/GlobalUser.js'
 import { dataUrlToFile } from '@/utils/dataUrlToFile.js'
+import { loadMmDirectory, getCachedUnits, getCachedTenant } from '@/services/MmDirectoryCache.js'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -276,6 +277,12 @@ const onBuildingChange = async () => {
   form.value.whg = ''
   whgUnits.value = []
   if (!form.value.buildingId) return
+  // Zuerst der lokale Cache (sofort, auch offline); nur ohne Treffer live nachladen.
+  const cachedUnits = getCachedUnits(form.value.buildingId)
+  if (cachedUnits !== null) {
+    whgUnits.value = cachedUnits
+    return
+  }
   loadingApartments.value = true
   try {
     const res = await apiMm.listWhg(form.value.buildingId)
@@ -295,9 +302,12 @@ const onBuildingChange = async () => {
 const onApartmentChange = async () => {
   if (!form.value.whg) return
   try {
-    const res = await apiMm.getTenant(form.value.whg)
-    if (!res.success || !res.tenant) return
-    const tenant = res.tenant
+    let tenant = getCachedTenant(form.value.whg)
+    if (!tenant) {
+      const res = await apiMm.getTenant(form.value.whg)
+      if (!res.success || !res.tenant) return
+      tenant = res.tenant
+    }
     form.value.melder = tenant.name || `${currentUser.value?.name || ''}`.trim()
     form.value.email = tenant.email || ''
     form.value.tel = (tenant.tel || []).join(', ')
@@ -392,6 +402,8 @@ const goBack = () => {
 }
 
 onMounted(async () => {
+  // Stammdaten-Cache (Wohneinheiten, Mieter) aus IndexedDB, damit die Auswahl ohne Verbindung funktioniert
+  loadMmDirectory()
   try {
     await listBuildings()
   } catch (err) {

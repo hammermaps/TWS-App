@@ -349,6 +349,26 @@ class ApiMm {
       error:   res.error,
     }
   }
+
+  /**
+   * GET /mm/directory[?version=HASH]
+   * Gesamter Stammdaten-Bestand für den lokalen Cache: Wohneinheiten je Objekt und Mieterdaten je Wohneinheit.
+   * @param {string} version  Zuletzt erhaltene Version; leer = vollständiger Abruf
+   * @returns {Promise<{success: boolean, unchanged: boolean, version: string, streets: Object, tenants: Object, error: string|null}>}
+   */
+  async getDirectory(version = '') {
+    const query = version ? `?version=${encodeURIComponent(version)}` : ''
+    const res = await this.send(`/mm/directory${query}`, 'GET', null, 60000)
+    const raw = res.raw ?? {}
+    return {
+      success:   res.success,
+      unchanged: raw.unchanged === true,
+      version:   typeof raw.version === 'string' ? raw.version : '',
+      streets:   raw.streets ?? {},
+      tenants:   raw.tenants ?? {},
+      error:     res.error,
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

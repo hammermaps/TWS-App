@@ -9,6 +9,7 @@ import { useConfigStorage } from '@/stores/ConfigStorage.js'
 import { useConfigSyncService } from '@/services/ConfigSyncService.js'
 import { useAutoSyncService } from '@/services/AutoSyncService.js'
 import { getToken } from '@/stores/GlobalToken.js'
+import { startMmDirectoryPolling, stopMmDirectoryPolling } from '@/services/MmDirectoryCache.js'
 import indexedDBHelper, { STORES } from '@/utils/IndexedDBHelper.js'
 import { currentUser, initUserFromLocalStorage } from '@/stores/GlobalUser.js'
 import { changeLanguage } from '@/i18n/index.js'
@@ -154,11 +155,15 @@ onMounted(() => {
 
   // Starte automatische Synchronisation
   startAutoSync()
+
+  // Mängelmeldungs-Stammdaten: Polling nur mit gültigem Login
+  if (getToken()) startMmDirectoryPolling()
 })
 
 onUnmounted(() => {
   // Stoppe automatische Synchronisation beim Beenden
   autoSyncService.stop()
+  stopMmDirectoryPolling()
 })
 </script>
 

@@ -13,6 +13,7 @@ import { useApartmentStorage } from '../stores/ApartmentStorage.js'
 import configStorage from '../stores/ConfigStorage.js'
 import MeterStorage from '../stores/MeterStorage.js'
 import indexedDBHelper, { STORES } from '@/utils/IndexedDBHelper.js'
+import { syncMmDirectory, loadMmDirectory } from './MmDirectoryCache.js'
 
 const PRELOAD_METADATA_KEY = 'wls_preload_metadata'
 
@@ -114,6 +115,7 @@ export class OfflineDataPreloader {
         preloaded: true,
         buildingsCount: metadata.buildingsCount || 0,
         apartmentsCount: metadata.apartmentsCount || 0,
+        mmTenantsCount: metadata.mmTenantsCount || 0,
         lastPreload: metadata.timestamp,
         hoursSinceLastPreload,
         needsRefresh: await this.shouldRefreshData(),
@@ -236,6 +238,22 @@ export class OfflineDataPreloader {
         // Zähler-Fehler nicht als kritisch behandeln, wie schon bei der Konfiguration oben
       }
 
+      // Schritt 4: Mängelmeldungs-Stammdaten (Wohneinheiten je Objekt, Mieter je Wohneinheit)
+      // in den lokalen Cache. Fehler sind nicht kritisch, das Polling holt den Stand nach.
+      let mmTenantsCount = 0
+      try {
+        const directory = await syncMmDirectory({ force: true })
+        if (directory.success) {
+          const cached = await loadMmDirectory()
+          mmTenantsCount = Object.keys(cached?.tenants ?? {}).length
+          console.log(`✅ Mängelmeldungs-Stammdaten gecacht: ${mmTenantsCount} Mieter`)
+        } else {
+          console.warn('⚠️ Mängelmeldungs-Stammdaten nicht geladen:', directory.error || directory.skipped)
+        }
+      } catch (directoryError) {
+        console.warn('⚠️ Fehler beim Laden der Mängelmeldungs-Stammdaten:', directoryError)
+      }
+
       console.log('🎉 Preloading abgeschlossen!')
 
       this.preloadProgress.value.status = 'success'
@@ -249,6 +267,7 @@ export class OfflineDataPreloader {
         buildingsCount: buildings.length,
         apartmentsCount: totalApartmentsLoaded,
         metersCount: metersLoaded,
+        mmTenantsCount,
         configLoaded: this.preloadProgress.value.config,
         buildingDetails: buildings.map((b, idx) => ({
           id: b.id,
