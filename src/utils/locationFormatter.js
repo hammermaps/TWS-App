@@ -48,3 +48,21 @@ export function formatLocation(streetName, streetId, whg) {
   const short = formatStreetShort(streetName, streetId)
   return whg && whg.trim() ? `${short} / ${whg.trim()}` : short
 }
+
+/**
+ * Vollständige Standortangabe wie im DKC (Gebäudename + Wohnung mit Bezeichnung),
+ * ohne Abkürzung. Die Bezeichnung kommt aus dem Verzeichnis-Cache (label).
+ * @param {string} streetName  z. B. "Duisburger Straße. 24"
+ * @param {number|string} streetId  Fallback-ID (Hausnummer)
+ * @param {string} whg  Wohnungs-Kennung, z. B. "24.96"
+ * @param {string} [whgLabel]  Bezeichnung der Einheit, z. B. "APCOA Parking"
+ * @returns {string}  z. B. "Duisburger Straße. 24 / 24.96 · APCOA Parking"
+ */
+export function formatLocationFull(streetName, streetId, whg, whgLabel = '') {
+  const street = (streetName && String(streetName).trim()) || String(streetId || '')
+  const unit = whg ? String(whg).trim() : ''
+  if (!unit) return street
+  const label = String(whgLabel || '').trim()
+  const showLabel = label !== '' && !label.includes(unit)
+  return showLabel ? `${street} / ${unit} · ${label}` : `${street} / ${unit}`
+}

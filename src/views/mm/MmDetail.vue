@@ -59,7 +59,7 @@
           <CTableBody>
             <CTableRow>
               <CTableHeaderCell scope="row">{{ $t('mm.location') }}</CTableHeaderCell>
-              <CTableDataCell>{{ formatLocation(report.street_name, report.street, report.whg) }}</CTableDataCell>
+              <CTableDataCell>{{ locationText }}</CTableDataCell>
             </CTableRow>
             <CTableRow>
               <CTableHeaderCell scope="row">{{ $t('mm.beschreibung') }}</CTableHeaderCell>
@@ -155,7 +155,8 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { formatDate } from '@/utils/dateFormatter.js'
-import { formatLocation } from '@/utils/locationFormatter.js'
+import { formatLocationFull } from '@/utils/locationFormatter.js'
+import { loadMmDirectory, syncMmDirectory, getCachedUnits, mmDirectorySyncedAt } from '@/services/MmDirectoryCache.js'
 import { useRouter, useRoute } from 'vue-router'
 import {
   CButton,
@@ -199,6 +200,16 @@ const photoModalVisible = ref(false)
 const photoModalIdx = ref(0)
 const photoModalUrl = ref(null)
 const revokeUrls = []           // für Cleanup in onUnmounted
+
+// Vollständige Standortangabe (wie im DKC); Bezeichnung der Einheit aus dem Cache
+const locationText = computed(() => {
+  // Abhängigkeit für Reaktivität: der Cache wird nach dem Mounten geladen
+  void mmDirectorySyncedAt.value
+  if (!report.value) return ''
+  const units = getCachedUnits(report.value.street) || []
+  const unit = units.find((u) => String(u.value) === String(report.value.whg))
+  return formatLocationFull(report.value.street_name, report.value.street, report.value.whg, unit?.label || '')
+})
 
 const getUrgencyBadgeColor = (urgency) => {
   switch (urgency) {
@@ -292,8 +303,11 @@ const goBack = () => {
   router.back()
 }
 
-onMounted(() => {
+onMounted(async () => {
   loadReport()
+  // Verzeichnis-Cache für die Bezeichnung der Wohneinheit bereitstellen
+  await loadMmDirectory()
+  syncMmDirectory()
 })
 
 onUnmounted(() => {
